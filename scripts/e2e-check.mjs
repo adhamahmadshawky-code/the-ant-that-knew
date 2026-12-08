@@ -1,10 +1,18 @@
 // Local smoke test: serves dist/ and exercises the main flows headlessly.
 import { createServer } from 'node:http';
-import { readFileSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { chromium } from 'playwright';
 
 const DIST = new URL('../dist', import.meta.url).pathname;
+
+// The timeline page renders every event from content/timeline/*.json, so the
+// expected count comes from that content rather than a number that rots as the
+// story grows.
+const TIMELINE_DIR = new URL('../content/timeline/', import.meta.url);
+const TIMELINE_EVENTS = readdirSync(TIMELINE_DIR)
+  .filter((f) => f.endsWith('.json'))
+  .reduce((n, f) => n + JSON.parse(readFileSync(new URL(f, TIMELINE_DIR), 'utf8')).length, 0);
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2' };
 
 const server = createServer((req, res) => {
@@ -92,7 +100,7 @@ check('continue reading appears', await page.locator('.continue-card').isVisible
 
 // Other pages
 await page.goto('http://localhost:4173/timeline', { waitUntil: 'networkidle' });
-check('timeline renders', (await page.locator('.timeline-item').count()) === 8);
+check('timeline renders', (await page.locator('.timeline-item').count()) === TIMELINE_EVENTS, `${TIMELINE_EVENTS} events in content`);
 await page.goto('http://localhost:4173/encyclopedia', { waitUntil: 'networkidle' });
 check('encyclopedia renders', (await page.locator('.enc-card').count()) === 7);
 await page.goto('http://localhost:4173/encyclopedia/the-queen', { waitUntil: 'networkidle' });
